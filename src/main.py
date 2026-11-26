@@ -51,22 +51,88 @@ def login(session):
     print("\n  Too many failed attempts. Exiting.")
     return False
 
+# for CLI presentation
+def print_report(report):
+    """this shows the report summary and the ranked list."""
+    outcomes = report["outcomes"]
+    print(f"\n  RISK REPORT - {report['total_assessed']} transactions assessed, "
+          f"{report['total_flagged']} flagged")
+    print(f"    satisfied    {outcomes['satisfied']:>5}   (no further action, based on available checks)")
+    print(f"    review       {outcomes['review']:>5}   (administrator please verify!)")
+    print(f"    investigate  {outcomes['investigate']:>5}   (highrisk spotted,admin should investigate)")
+    
+    if not report["assessments"]:
+        print("\n  No transactions were flagged.")
+        return
+    levels = report["risk_levels"]
+    print("\n  Risk levels:  " + "   ".join(f"{name} {count}" for name, count in levels.items()))
+    print("\n  Recommendations only: these are not decisions about whether fraud occurred.")
+    print(f"\n  {'#':<4}{'ID':<9}{'Score':>6}  {'Level':<9}{'Outcome':<13}"
+          f"{'Amount':>14}  Pay source / recipient")
+    for rank, a in enumerate(report["assessments"], start=1):
+        print(f"  {rank:<4}{a['transaction_id']:<9}{a['score']:>6}  "
+              f"{a['level']:<9}{a['outcome']:<13}{a['amount']:>14,.2f}  "
+              f"{a['pay_source_recipient'][:22]}")
+
+
+def print_explanation(assessment):
+    """Show the full explanation for one assessed transaction."""
+    r = assessment["record"]
+    print(f"\n  {assessment['transaction_id']}   score {assessment['score']} "
+          f"({assessment['level']})   recommendation: {assessment['outcome'].upper()}")
+    print(f"  {r['date']} {r['time']}  {r['transaction_type']}  "
+          f"{assessment['amount']:,.2f} (expected {r['expected_amount']:,.2f})  "
+          f"{assessment['payment_method'] or 'n/a'}  {assessment['pay_source_recipient']}")
+    print("  Why it was flagged:")
+    for reason in assessment["reasons"]:
+        print(f"    +{reason['points']:<3}{reason['label']}")
+        print(f"        {reason['detail']}")
+    print(f"  Recommended action: {assessment['action']}")
+
+
+def show_risk_report(session):
+    """Menu option: will build the risk report using the monitor's flags, show it,
+    then explain any transaction the administrator asks about."""
+    if not session.monitored:
+        print("\n  Monitoring has not been run on the current records.")
+        print("  Use 'Run transaction monitoring' first, then come back here.")
+        return
+
+    risk_report = load_feature("risk_analyzer", "risk_report")
+    find_by_id = load_feature("transaction_monitor", "find_by_id")
+    if risk_report is None or find_by_id is None:
+        return
+
+    report = risk_report(session.flagged, len(session.records))
+    session.report = report              # kept for the dashboard / RAG assistant
+    print_report(report)
+
+    by_id = {a["transaction_id"]: a for a in report["assessments"]}
+    while True:
+        text = input("\n  Explain which transaction? (ID, or Enter to finish): ").strip()
+        if not text:
+            return
+        record, _ = find_by_id(session.records, text)
+        if record is None:
+            print("  No transaction with that ID.")
+        elif record["transaction_id"] in by_id:
+            print_explanation(by_id[record["transaction_id"]])
+        else:
+            print(f"\n  {record['transaction_id']}: SATISFIED. {report['actions']['satisfied']}")
+
+
+    
 # session class to store shared application data during an active session
-
-
 @dataclass
 class Session:
-    """Stores shared application data during an active session."""
-
-    user: str = ""
-    records: list[dict[str, Any]] = field(default_factory=list) # this will be filled  by the data manager when transaction records are loaded.
-    flagged: list[dict[str, Any]] = field(default_factory=list) # this will be filled by the transaction monitor.
-
-    @property
-    def has_records(self) -> bool:
-        """This method checks whether transaction records have been loaded."""
-        return bool(self.records)
-
+     user: str = ""
+     records: list = field(default_factory=list)
+     flagged: list = field(default_factory=list)
+     monitored: bool = False
+     report: dict = field(default_factory=dict)
+     @property
+     def has_records(self):
+        return len(self.records) > 0
 
 # For help
 def ask_choice(prompt, expected):
@@ -81,15 +147,36 @@ def ask_choice(prompt, expected):
 def pause():
     input("\nPress Enter to continue...")
 
+
+def load_feature(module_name, function_name):
+    """Import a function on demand. This is used to avoid loading modules that are not yet implemented."""
+
+    try:
+        module = importlib.import_module(module_name)
+    except ModuleNotFoundError as err:
+        if err.name == module_name:
+            print(f"\n  [Not built yet] {module_name}")
+        else:
+            print(f"\n  [Could not load {module_name}] missing module: {err.name}")
+        return None
+    except ImportError as err:
+        print(f"\n  [Could not load {module_name}] {err}")
+        return None
+
+    function = getattr(module, function_name, None)
+    if function is None:
+        print(f"\n  [Not built yet] {module_name}.{function_name}")
+    return function
+
 # FOR THE MENU
 
 @dataclass (frozen=True)
 class MenuItem:
     label: str
-    module: str # the python file that has the feature.
-    function: str # The function to be executed.
-    needs_record: bool = False # it could be true if the record is needed to be passed to the function. i.e if the function needs a transaction record to analyze, this will be set to True.
-
+    module: str = "" 
+    function: str = "" 
+    needs_records: bool = False # it could be true if the record is needed to be passed to the function. i.e if the function needs a transaction record to analyze, this will be set to True.
+    handler: Any = None
 MENU={
     "1": MenuItem("Load transaction records", "data_manager", "load_transactions"),
 
@@ -99,38 +186,24 @@ MENU={
 
     "4": MenuItem("Run transaction monitoring", "transaction_monitor", "run_monitoring", True),
 
-    "5": MenuItem("Risk analysis report", "risk_analyzer", "risk_report", True),
+    "5": MenuItem("Risk analysis report", needs_records=True, handler=show_risk_report),
 
     "6": MenuItem("Investigation dashboard", "dashboard", "show_dashboard", True),
 
     # For more feature (using RAG)"7": MenuItem("Investigation assistant (RAG)", "rag_assistant", "explain_flagged", True)
 }
  # For navigating the menu and running the feature
+
+ 
  #feature
 def run_feature(item, session):
-    """ This method loads and executes a selected application feature."""
-
-    if item.needs_record and not session.has_records:
-        print("\n  No records loaded. try another option.")
+    """Run a menu entry: a local handler, or a function loaded on demand."""
+    if item.needs_records and not session.has_records:
+        print("\n  No records loaded. Use option 1 to load transactions first.")
         return
-
-    try:
-        module = importlib.import_module(item.module)
-
-    except ModuleNotFoundError as error:
-        if error.name == item.module:
-            print(f"\n  This feature module not available: {item.module}")
-            return
-        raise
-
-    try:
-        feature = getattr(module, item.function)
-
-    except AttributeError:
-        print(f"\n  This function is not available: {item.function}")
-        return
-
-    feature(session)
+    feature = item.handler or load_feature(item.module, item.function)
+    if feature is not None:
+        feature(session)
 
 # navigation
 
