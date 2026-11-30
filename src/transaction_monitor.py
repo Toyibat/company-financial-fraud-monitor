@@ -1,6 +1,5 @@
 from datetime import datetime
-from .data_manager import id_key
-
+from data_manager import id_key
 def parse_id_number(text): 
 
     text = text.strip().upper()
@@ -41,8 +40,8 @@ def find_by_id(records, text):
 # for matching using dictionary, we need to check if a record has a reference, and then group records by reference.
 
 def has_reference(record):
-    reference = record["reference"].strip()
-    return reference not in ("", "N/A")
+    reference = record["reference"].strip().casefold
+    return reference not in ("", "n/a")  # this is to make it case insensitive lower and uppercase
 
 
 def match_by_reference(records):
@@ -89,22 +88,26 @@ OPENING_HOUR = 7*60
 CLOSING_HOUR = 22*60  #22:00
 NEAR_APPROVAL_LIMIT_RATIO = 0.90  
 MIN_SPLIT_COUNT = 2 
+
 def check_duplicate_payment(records):
-    """The same billpaid to the same supplier more than once.
-    Records are in ID order, so the first payment is kept and later ones
-    are flagged just to confirm."""
-    first_payment = {}
+    """Check whether cumulative payments against an invoice exceed the expected amount."""
+    invoices = {}
     for r in records:
         if r["transaction_type"] != "supplier_payment" or not has_reference(r):
             continue
-        key = (r["reference"].strip(), r["pay_source_recipient"].strip())
-        if key in first_payment:
-            earlier = first_payment[key]
+        key = (r["reference"], r["pay_source_recipient"])
+        invoice = invoices.setdefault(
+            key, {"first": r, "payments": 0, "paid": 0.0, "expected": 0.0})
+        invoice["payments"] += 1
+        invoice["paid"] += r["amount"]
+        invoice["expected"] += r["expected_amount"]
+
+        if invoice["payments"] > 1 and invoice["paid"] > invoice["expected"] + MISMATCH_TOLERANCE:
+            first = invoice["first"]
             yield (r, "duplicate_payment",
-                   f"{r['reference']} already paid to {r['pay_source_recipient']} "
-                   f"in {earlier['transaction_id']} on {earlier['date']}")
-        else:
-            first_payment[key] = r
+                   f"payments against {r['reference']} to {r['pay_source_recipient']} now total "
+                   f"{invoice['paid']:,.2f} but only {invoice['expected']:,.2f} was expected "
+                   f"(first paid in {first['transaction_id']} on {first['date']})")
 
 
 def check_large_amount(records):
@@ -143,3 +146,117 @@ def check_split_below_limit(records):
                 yield (r, "split_below_limit",
                        f"{len(group)} transfers to {payee} on {day}, each just "
                        f"under {APPROVAL_LIMIT:,.0f} (total {total:,.2f})")
+# To check
+CHECKS = [
+    check_amount_mismatch,
+    check_no_expected_record,
+    check_duplicate_payment,
+    check_split_below_limit,
+    ]
+
+def run_checks(records):
+    #Run every check in CHECKS and group the findings per transaction.
+    found = {}
+    for check in CHECKS:
+        for record, code, detail in check(records):
+            entry = found.setdefault(record["transaction_id"],
+                                     {"record": record, "indicators": []})
+            entry["indicators"].append({"code": code, "detail": detail})
+
+    flagged = []
+    for entry in sorted(found.values(), key=lambda e: id_key(e["record"])):
+        record = entry["record"]
+        flagged.append({
+            "transaction_id": record["transaction_id"],
+            "record": record,
+            "difference": record["amount"] - record["expected_amount"],
+            "indicators": entry["indicators"],
+        })
+    return flagged
+
+#search a transaction by ID (this is the part that was missing)
+def show_record(record):
+    print(f"\n  {record['transaction_id']}")
+    rows = [
+        ("Date / time", f"{record['date']} {record['time']}".strip()),
+        ("Type", f"{record['transaction_type']} ({record['direction'] or 'n/a'}, "
+                 f"{record['payment_method'] or 'n/a'})"),
+        ("Paid by / to", record["pay_source_recipient"] or "-"),
+        ("Reference", record["reference"] or "-"),
+        ("Amount", f"{record['amount']:,.2f}"),
+        ("Expected", f"{record['expected_amount']:,.2f}"),
+        ("Description", record["description"] or "-"),
+        ("Recorded by", record["recorded_by"] or "-"),
+        ("Approval", record["approval_required"] or "-"),
+    ]
+    for label, value in rows:
+        print(f"    {label:<13}{value}")
+
+
+def search_by_id(session):
+    """Menu option: find one transaction by ID using binary search (find_by_id)."""
+    text = input("  Transaction ID (e.g. TXN0042 or 42): ")
+    if parse_id_number(text) is None:
+        print("\n  That is not a valid transaction ID.")
+        return
+
+    record, comparisons = find_by_id(session.records, text)
+    if record is None:
+        print(f"\n  Not found ({comparisons} comparisons by binary search).")
+        return
+
+    print(f"\n  Found in {comparisons} comparison(s) by binary search "
+          f"({len(session.records)} records; a linear scan could need "
+          f"up to {len(session.records)}).")
+    show_record(record)
+
+# for same reference
+    if has_reference(record):
+        related = [r for r in match_by_reference(session.records)[record["reference"]]
+                   if r is not record]
+        if related:
+            print(f"\n  Other records with reference {record['reference']}:")
+            for other in related:
+                print(f"    {other['transaction_id']}  {other['date']}  "
+                      f"{other['transaction_type']:<16} {other['amount']:>12,.2f}  "
+                      f"(expected {other['expected_amount']:,.2f})")
+
+    # indicators, if monitoring has been run
+    for flag in session.flagged:
+        if flag["transaction_id"] == record["transaction_id"]:
+            print("\n  Flagged by monitoring:")
+            for indicator in flag["indicators"]:
+                print(f"    - {indicator['code']}: {indicator['detail']}")
+            break
+
+
+def run_monitoring(session):
+    """Menu option: run every check and store the flags in the session."""
+    session.flagged = run_checks(session.records)
+    session.monitored = True
+    total = len(session.records)
+    count = len(session.flagged)
+
+    if not session.records:
+     print("\n  No transactions available to monitor.")
+     return
+    print(f"\n  Checked {total} transactions: {count} flagged "
+          f"({count / total * 100:.1f}%).")
+    if not session.flagged:
+     return
+
+    by_code = {}
+    for flag in session.flagged:
+        for indicator in flag["indicators"]:
+            by_code[indicator["code"]] = by_code.get(indicator["code"], 0) + 1
+    print("\n  Indicators raised:")
+    for code, number in sorted(by_code.items(), key=lambda item: -item[1]):
+        print(f"    {code:<20} {number}")
+
+    print(f"\n  {'ID':<9}{'Date':<12}{'Amount':>14}{'Expected':>14}  Indicators")
+    for flag in session.flagged:
+        r = flag["record"]
+        codes = ", ".join(i["code"] for i in flag["indicators"])
+        print(f"  {r['transaction_id']:<9}{r['date']:<12}{r['amount']:>14,.2f}"
+              f"{r['expected_amount']:>14,.2f}  {codes}")
+    print("\n  Use 'Search transaction by ID' to see the detail behind any flag.")
