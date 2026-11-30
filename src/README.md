@@ -1,29 +1,23 @@
-**PURPOSE** 
-This directory contains the Python scripts that make up the application's main functionality
 
-**OVERVIEW**
-**main.py**: 
-This is where the user interacts with the application.It start the application, presents the menu and manages the navigation.
+## PURPOSE
+This directory contains the Python source files responsible for the application's core functionality. Each module handles a specific part of the system to keep the code organised and maintainable.
 
-**data_manager.py**
-This will load, save,retrieve and manage the record from the application's data files.
-Data structures like dictionaries, lists and file handling techniques will be used to organise, retrieve and store records.
+## MODULE OVERVIEW
 
-**transaction_monitor.py**
-This script will be used to check financial records, match transactions and identifies and flag discrepancies.
-Binary search logic will be used in locating a specific transaction or record efficiently, provided the records are sorted by the search key.
-For example, searching for a transaction using the transaction ID.
+### 'main.py'
+The main entry point of the command-line application. It handles administrator login, displays the main menu, manages user interaction and controls navigation between application features.
 
-**risk_analyser.py**
-It applies the pre-defined risk rules, calculates risk scores and explains suspicious indicators.
-This is where we use our control flows. The if, elif and else statements can be used to determine different outcomes.
+### data_manager.py'
+Handles transaction data management, including loading records from CSV files, validating transaction details, saving records and adding new transactions. It uses Python data structures such as lists and dictionaries to manage records.
 
-For example:
-*  If a payment matches the expected amount, mark it as satisfied.
-*  If there's a small difference explained by processing fees, flag it for review or account for it.
-*  If there's an unexplained discrepancy, flag it for investigation.
+### 'transaction_monitor.py'
+Contains the transaction monitoring functions used to examine financial records and identify potential discrepancies. It includes checks for suspicious transaction patterns and uses binary search to locate transactions by ID when records are sorted.
 
+### 'risk_analyze.py'
+Responsible for analysing monitoring results, applying predefined risk rules and assigning risk levels to flagged transactions. It is being developed to provide explanations that support further investigation.
 
+### 'generate_dataset.py'
+Generates synthetic financial transaction records for testing and demonstrating the application. The dataset includes normal transactions and predefined scenarios representing different financial discrepancies and suspicious activities.
 
-**DEVELOPMENT**
-Datasets are being sourced for while working on the final SRS, implementtaions will follow.
+##  NOTES
+The source code is organised in separate modules to support modularity and easy maintenance. Modules are integrated through the main application as development progresses.
