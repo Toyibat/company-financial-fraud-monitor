@@ -1,5 +1,16 @@
+"""
+Generative AI and Coding Assistance Acknowledgement:
+
+I acknowledge the use of Claude for this section
+to assist with code correction and debugging 
+
+I also used Visual Studio Code IntelliSense for code completion
+and autocomplete suggestions during development.
+"""
+
 from datetime import datetime
 from data_manager import id_key
+
 def parse_id_number(text): 
 
     text = text.strip().upper()
@@ -40,18 +51,19 @@ def find_by_id(records, text):
 # for matching using dictionary, we need to check if a record has a reference, and then group records by reference.
 
 def has_reference(record):
-    reference = record["reference"].strip().casefold
+    reference = record["reference"].strip().casefold()
     return reference not in ("", "n/a")  # this is to make it case insensitive lower and uppercase
 
 
 def match_by_reference(records):
-    """Dictionary: reference - list of records sharing it.
-    A sale and thebank settlement will share a reference, same as an invoice and
-    each payment made against it."""
+    """Group records that share the same reference."""
     groups = {}
+
     for record in records:
         if has_reference(record):
-            groups.setdefault(record["reference"], []).append(record)
+            reference = record["reference"].strip().casefold()
+            groups.setdefault(reference, []).append(record)
+
     return groups
 
 MISMATCH_TOLERANCE = 0.005
@@ -155,23 +167,41 @@ CHECKS = [
     ]
 
 def run_checks(records):
-    #Run every check in CHECKS and group the findings per transaction.
+    """Run every check and group findings per transaction."""
     found = {}
+
     for check in CHECKS:
         for record, code, detail in check(records):
-            entry = found.setdefault(record["transaction_id"],
-                                     {"record": record, "indicators": []})
-            entry["indicators"].append({"code": code, "detail": detail})
+            entry = found.setdefault(
+                record["transaction_id"],
+                {"record": record, "indicators": []}
+            )
+            entry["indicators"].append({
+                "code": code,
+                "detail": detail
+            })
 
+    groups = match_by_reference(records)
     flagged = []
+
     for entry in sorted(found.values(), key=lambda e: id_key(e["record"])):
         record = entry["record"]
+
         flagged.append({
             "transaction_id": record["transaction_id"],
             "record": record,
             "difference": record["amount"] - record["expected_amount"],
             "indicators": entry["indicators"],
+            # Other records sharing this reference provide context
+            # for the risk analyzer.
+            "related": [
+                r for r in groups.get(
+                    record["reference"].strip().casefold(), []
+                )
+                if r is not record
+            ] if has_reference(record) else [],
         })
+
     return flagged
 
 #search a transaction by ID (this is the part that was missing)
@@ -212,9 +242,13 @@ def search_by_id(session):
 
 # for same reference
     if has_reference(record):
-        related = [r for r in match_by_reference(session.records)[record["reference"]]
-                   if r is not record]
-        if related:
+       reference = record["reference"].strip().casefold()
+
+       related = [
+        r for r in match_by_reference(session.records)[reference]
+        if r is not record
+       ]
+       if related:
             print(f"\n  Other records with reference {record['reference']}:")
             for other in related:
                 print(f"    {other['transaction_id']}  {other['date']}  "
