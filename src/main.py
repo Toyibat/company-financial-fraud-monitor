@@ -1,3 +1,16 @@
+"""
+Generative AI and Coding Assistance Acknowledgement:
+
+I acknowledge the use of ChatGPT (OpenAI, https://chatgpt.com/)
+to assist with code explanation, correction, debugging and review
+in this file.
+
+I also used Visual Studio Code IntelliSense for code completion
+and autocomplete suggestions during development.
+"""
+
+
+
 # This is the application entry point for the Financial Transaction Monitoring and Risk Analysis System
 """ The responsibility of this main.py file is to start the application, log the admin in
 ,show the mainmenu, and manage the navigation on the app. 
@@ -98,7 +111,7 @@ def show_risk_report(session):
         print("  Use 'Run transaction monitoring' first, then come back here.")
         return
 
-    risk_report = load_feature("risk_analyzer", "risk_report")
+    risk_report = load_feature("risk_analyze", "risk_report")
     find_by_id = load_feature("transaction_monitor", "find_by_id")
     if risk_report is None or find_by_id is None:
         return
@@ -160,7 +173,7 @@ def load_feature(module_name, function_name):
             print(f"\n  [Could not load {module_name}] missing module: {err.name}")
         return None
     except ImportError as err:
-        print(f"\n  [Could not load {module_name}] {err}")
+        print(f"\n  [Could not load {module_name}] {err!r}")
         return None
 
     function = getattr(module, function_name, None)
