@@ -14,7 +14,7 @@ INVESTIGATE_SCORE = 40
 FEE_SALE_METHOD = "card"
 FEE_EXPLAINED_POINTS = 10
 SMALL_GAP_POINTS = 20    
-
+SECONDARY_WEIGHT = 0.5   # indicators after the strongest count at this share of their points
 LEVELS = [(80, "Critical"), (60, "High"), (40, "Medium"), (0, "Low")]
 LEVEL_NAMES = ["Low", "Medium", "High", "Critical"]
 
@@ -29,7 +29,7 @@ INDICATORS = {
 ACTIONS = {
     "satisfied": "No further action required based on the available checks.",
     "review": "Administrator should verify the discrepancy.",
-    "investigate": "Requires further investigation because of high risk.",
+    "investigate": "Further investigation is recommended based on the combined risk indicators.",
 }
 
 def gap_percent(record):
@@ -88,6 +88,18 @@ def score_indicator(indicator, record, related=()):
                 detail += " - small, but a processing fee does not explain this one"
     return points, label, detail
 
+def apply_combining_rule(reasons):
+    reasons.sort(key=lambda r: -r["base_points"])      # stable: ties keep their order
+    for position, reason in enumerate(reasons):
+        if position == 0:
+            reason["points"] = reason["base_points"]
+        else:
+            reason["points"] = int(reason["base_points"] * SECONDARY_WEIGHT)
+            reason["detail"] += (
+                    f" [weighted at {SECONDARY_WEIGHT:.0%} "
+                    f"to reduce overlapping risk contributions]")
+    return min(sum(r["points"] for r in reasons), 100)
+
 
 def risk_level(score):
     """Turn a 0-100 score into Low, Medium, High or Critical."""
@@ -100,20 +112,20 @@ def risk_level(score):
 def assess_transaction(flag):
     """Assess ONE flagged transaction from transaction_monitor.
 
-    Scores each indicator, adds the points (capped at 100), assigns the risk
-    level, applies the outcome rules, and attaches the recommended action."""
+    Scores each indicator, combines the scores using a weighted rule,
+    assigns the risk level, applies the outcome rules, and attaches
+    the recommended action."""
     record = flag["record"]
     
     related = flag.get("related", [])
     codes = {i["code"] for i in flag["indicators"]}
 
-    reasons, score = [], 0
+    reasons = []
     for indicator in flag["indicators"]:
         points, label, detail = score_indicator(indicator, record, related)
         reasons.append({"code": indicator["code"], "label": label,
-                        "points": points, "detail": detail})
-        score += points
-    score = min(score, 100)
+                        "points": points, "base_points": points, "detail": detail})
+    score = apply_combining_rule(reasons)
 
     gap = gap_percent(record)
     if not codes:
