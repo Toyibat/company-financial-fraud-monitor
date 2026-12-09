@@ -68,11 +68,12 @@ def login(session):
 def print_report(report):
     """this shows the report summary and the ranked list."""
     outcomes = report["outcomes"]
+    actions = report["actions"]
     print(f"\n  RISK REPORT - {report['total_assessed']} transactions assessed, "
           f"{report['total_flagged']} flagged")
-    print(f"    satisfied    {outcomes['satisfied']:>5}   (no further action, based on available checks)")
-    print(f"    review       {outcomes['review']:>5}   (administrator please verify!)")
-    print(f"    investigate  {outcomes['investigate']:>5}   (highrisk spotted,admin should investigate)")
+    print(f"    satisfied    {outcomes['satisfied']:>5}   ({actions['satisfied']})")
+    print(f"    review       {outcomes['review']:>5}   ({actions['review']})")
+    print(f"    investigate  {outcomes['investigate']:>5}   ({actions['investigate']})")
     
     if not report["assessments"]:
         print("\n  No transactions were flagged.")
@@ -85,7 +86,7 @@ def print_report(report):
     for rank, a in enumerate(report["assessments"], start=1):
         print(f"  {rank:<4}{a['transaction_id']:<9}{a['score']:>6}  "
               f"{a['level']:<9}{a['outcome']:<13}{a['amount']:>14,.2f}  "
-              f"{a['pay_source_recipient'][:22]}")
+              f"{a['pay_source_recipient']}")
 
 
 def print_explanation(assessment):

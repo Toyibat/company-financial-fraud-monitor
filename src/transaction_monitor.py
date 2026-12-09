@@ -156,8 +156,10 @@ def check_split_below_limit(records):
             total = sum(r["amount"] for r in group)
             for r in group:
                 yield (r, "split_below_limit",
-                       f"{len(group)} transfers to {payee} on {day}, each just "
-                       f"under {APPROVAL_LIMIT:,.0f} (total {total:,.2f})")
+                       f"Potential split-payment pattern: {len(group)} outgoing bank "
+                       f"transfers to {payee} on {day} totalled £{total:,.2f}. "
+                       f"Each transfer was below the £{APPROVAL_LIMIT:,.0f} approval "
+                       f"threshold. Review the related transactions together.")
 # To check
 CHECKS = [
     check_amount_mismatch,
