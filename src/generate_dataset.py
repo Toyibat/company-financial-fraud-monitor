@@ -1,4 +1,11 @@
 """
+Generative AI and Coding Assistance Acknowledgement:
+I acknowledge the use of Claude (Anthropic, https://www.anthropic.com/) and ChatGPT (OpenAI, https://chatgpt.com/)
+to assist with code explanation, correction, debugging and review.
+I also used Visual Studio Code IntelliSense for code completion
+and autocomplete suggestions during development.
+
+
 generate_dataset.py - This synthetic transactions.csv was made for the project instead of manually creating it. IBM dataset was used as inspiration
 
 The fixed seed means everyone who runs it gets the identical file (repeatable results for the report).

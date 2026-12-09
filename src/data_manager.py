@@ -1,4 +1,9 @@
 """
+Generative AI and Coding Assistance Acknowledgement:
+I acknowledge the use of Claude (Anthropic, https://www.anthropic.com/) and ChatGPT (OpenAI, https://chatgpt.com/)
+to assist with code explanation, correction, debugging and review.
+I also used Visual Studio Code IntelliSense for code completion
+and autocomplete suggestions during development.
 
 This  handles loading, retrieving, validating and updating
 transaction records during application use.
@@ -147,11 +152,6 @@ def parse_row(row):
         "approval_required": approval_required,
     }
 
-def next_transaction_id(records):
-    """Next free ID. Because it is always max + 1, appending keeps the
-    list sorted."""
-    highest = max((id_key(r) for r in records), default=0)
-    return f"TXN{highest + 1:04d}"
 
 
 def count_by_type(records):
