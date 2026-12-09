@@ -1,3 +1,10 @@
+"""Generative AI and Coding Assistance Acknowledgement:
+I acknowledge the use of Claude (Anthropic, https://www.anthropic.com/
+to assist with code explanation, correction, debugging and review.
+I also used Visual Studio Code IntelliSense for code completion
+and autocomplete suggestions during development.
+"""
+
 import data_manager as dm
 import risk_analyze
 import transaction_monitor
@@ -236,6 +243,8 @@ class DashboardApp:
         outcome_box = ttk.Combobox(top, textvariable=self.outcome_var, state="readonly",
                                    width=12, values=[ALL, "investigate", "review"])
         outcome_box.pack(side="left", padx=4)
+
+
         for box in (level_box, outcome_box):
             box.bind("<<ComboboxSelected>>", lambda _e: self.fill_alerts())
         self.alert_count_var = tk.StringVar()
@@ -252,6 +261,7 @@ class DashboardApp:
             self.alert_tree.heading(col, text=head)
             self.alert_tree.column(col, width=width,
                                    anchor="e" if col in ("rank", "score", "amount") else "w")
+        
         for level, colour in LEVEL_ROW_COLOUR.items():
             self.alert_tree.tag_configure(level, background=colour)
         scroll = ttk.Scrollbar(table, command=self.alert_tree.yview)
@@ -376,7 +386,7 @@ class DashboardApp:
         tid = record["transaction_id"]
         self.find_msg_var.set(f"Found {tid} in {comparisons} comparisons "
                               f"(of {len(self.session.records)} records)")
-        if not self.rec_tree.exists(tid):          # hidden by a filter: clear them
+        if not self.rec_tree.exists(tid):          # the record is not in the filtered list, so reset the filters
             self.search_var.set("")
             self.type_var.set(ALL)
             self.only_flagged_var.set(False)
@@ -432,7 +442,7 @@ def show_dashboard(session):
     """Menu option 6: open the dashboard. Returns when the window is closed."""
     if tk is None:
         print("\n  The dashboard needs Tkinter, which is not available here.")
-        print("  Install it (for example the python3-tk package on Linux) and try again.")
+        print("  Install Tkinter and try again.")
         return
     try:
         root = tk.Tk()
@@ -445,7 +455,7 @@ def show_dashboard(session):
 
 
 if __name__ == "__main__":
-    # Quick standalone test: load the data file and open the dashboard.
+    # Quick test: load the data file and open the dashboard.
     from main import Session
     demo = Session(user="admin")
     demo.records, _problems = dm.load_records()
