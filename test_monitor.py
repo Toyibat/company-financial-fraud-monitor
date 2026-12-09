@@ -1,6 +1,10 @@
+import sys
+from pathlib import Path
 
-from src.data_manager import load_records
-from src.transaction_monitor import (
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from data_manager import load_records
+from transaction_monitor import (
     check_amount_mismatch,
     check_no_expected_record,
     check_duplicate_payment,
