@@ -63,7 +63,7 @@ The Tkinter investigation dashboard, with Overview, Alerts and Transactions tabs
 From the project folder:
 
 - Command-line application: python src/main.py
-- Graphical application: python src/gui_app.py
+- Graphical application: python src/gui.py
 - Dashboard on its own: python src/dashboard.py
 - Regenerate the dataset: python src/generate_dataset.py
 - Run the monitoring test: python test_monitor.py
